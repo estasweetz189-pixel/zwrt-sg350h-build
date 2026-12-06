@@ -69,13 +69,10 @@ jobs:
           EOF
           make defconfig
 
-          # 仓库内置可选插件：除 iptv / dae / mcfast / lxc 外全要
+          # 仓库内置可选插件：只保留 prism，其余（flowproxy / fwupdate / aerowrt 主题）不带
           # 注：本仓库 scripts/config 是目录，不能用 ./scripts/config，直接追加到 .config 再 defconfig
           cat >> .config <<'EOF'
           CONFIG_PACKAGE_luci-app-prism=y
-          CONFIG_PACKAGE_luci-app-flowproxy=y
-          CONFIG_PACKAGE_luci-app-fwupdate=y
-          CONFIG_PACKAGE_luci-theme-aerowrt=y
           EOF
 
           # 明确排除
@@ -87,6 +84,9 @@ jobs:
           # CONFIG_PACKAGE_luci-app-zte-iptv is not set
           # CONFIG_PACKAGE_zte-iptv-omcproxy is not set
           # CONFIG_PACKAGE_zte-iptv-msd is not set
+          # CONFIG_PACKAGE_luci-app-flowproxy is not set
+          # CONFIG_PACKAGE_luci-app-fwupdate is not set
+          # CONFIG_PACKAGE_luci-theme-aerowrt is not set
           EOF
 
           make defconfig
@@ -98,15 +98,15 @@ jobs:
 
           echo "=== wanted plugins must be on ==="
           miss=0
-          for s in luci-app-prism luci-app-flowproxy luci-app-fwupdate luci-theme-aerowrt; do
+          for s in luci-app-prism; do
             if grep -q "^CONFIG_PACKAGE_$s=y" .config; then echo "on : $s"; else echo "OFF: $s"; miss=1; fi
           done
           test "$miss" -eq 0
 
           echo "=== excluded plugins must be off ==="
-          if grep -qE '^CONFIG_PACKAGE_(dae|mcfast|lxc|luci-app-lxc|luci-app-zte-iptv|zte-iptv-omcproxy|zte-iptv-msd)=y' .config; then
+          if grep -qE '^CONFIG_PACKAGE_(dae|mcfast|lxc|luci-app-lxc|luci-app-zte-iptv|zte-iptv-omcproxy|zte-iptv-msd|luci-app-flowproxy|luci-app-fwupdate|luci-theme-aerowrt)=y' .config; then
             echo "ERROR: an excluded package is still enabled"
-            grep -E '^CONFIG_PACKAGE_(dae|mcfast|lxc|luci-app-lxc|luci-app-zte-iptv|zte-iptv-omcproxy|zte-iptv-msd)=y' .config
+            grep -E '^CONFIG_PACKAGE_(dae|mcfast|lxc|luci-app-lxc|luci-app-zte-iptv|zte-iptv-omcproxy|zte-iptv-msd|luci-app-flowproxy|luci-app-fwupdate|luci-theme-aerowrt)=y' .config
             exit 1
           fi
           echo "config OK"
@@ -160,8 +160,8 @@ jobs:
             设备: STAR SG350H (star_sg350h)
             源码: ${{ env.SRC_REPO }} 分支 ${{ env.SRC_BRANCH }}
             提交: ${{ env.UPSTREAM_SHA }}
-            已排除插件: iptv / dae / mcfast / lxc
-            已包含插件: prism / flowproxy / fwupdate / aerowrt
+            已排除插件: iptv / dae / mcfast / lxc / flowproxy / fwupdate / aerowrt
+            已包含插件: prism
           files: out/*
           draft: false
           prerelease: false
