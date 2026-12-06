@@ -2,10 +2,6 @@ name: Build ZWRT (SG350H)
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/build-sg350h.yml'
 
 permissions:
   contents: write
