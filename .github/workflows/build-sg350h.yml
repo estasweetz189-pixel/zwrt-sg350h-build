@@ -172,8 +172,12 @@ jobs:
           BARK_API: ${{ secrets.BARK_API }}
           BARK_TOKEN: ${{ secrets.BARK_TOKEN }}
           JOB_STATUS: ${{ job.status }}
-          BUILD_NAME: ${{ github.workflow }}
-          BUILD_INFO: "设备: STAR SG350H | 源码: ${{ env.SRC_REPO }} @ ${{ env.UPSTREAM_SHA }} | 运行 #${{ github.run_number }}"
+          MODEL_LABEL: "SG350H"
+          SUCCESS_WORD: "新固件已编译"
+          L1: "型号: SG350H（ZX279133）"
+          L2: "上游: ${{ env.SRC_REPO }} ${{ env.SRC_BRANCH }} @ ${{ env.UPSTREAM_SHA }}"
+          L3: "精简: 排除 iptv / dae / mcfast / lxc / flowproxy / fwupdate / aerowrt"
+          L4: "插件: 仅保留 luci-app-prism"
         run: |
           set -eu
           if [ -z "${BARK_API:-}" ] || [ -z "${BARK_TOKEN:-}" ]; then
@@ -186,7 +190,13 @@ jobs:
             cancelled) ICON="⚪"; TEXT="已取消" ;;
             *) ICON="⚠️"; TEXT="结束" ;;
           esac
-          jq -n --arg t "${BARK_TOKEN}" --arg title "${ICON} ${BUILD_NAME} ${TEXT}" --arg msg "${BUILD_INFO}" \
+          if [ "${JOB_STATUS}" = "success" ]; then
+            TITLE="${ICON} ${MODEL_LABEL} ${SUCCESS_WORD}"
+          else
+            TITLE="${ICON} ${MODEL_LABEL} 编译${TEXT}"
+          fi
+          MSG=$(printf '%s\n%s\n%s\n%s' "${L1}" "${L2}" "${L3}" "${L4}")
+          jq -n --arg t "${BARK_TOKEN}" --arg title "${TITLE}" --arg msg "${MSG}" \
             '{token:$t,title:$title,msg:$msg,url:"",issecure:0,sender:"GitHub Actions"}' \
             | curl -sS -m 20 -X POST "${BARK_API}" -H 'Content-Type: application/json' --data @-
           echo
