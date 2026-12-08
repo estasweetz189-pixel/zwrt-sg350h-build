@@ -23,32 +23,6 @@ jobs:
           echo "UPSTREAM_SHA=$(git -C src rev-parse HEAD)" >> "$GITHUB_ENV"
           echo "source: ${SRC_REPO}@${SRC_BRANCH} $(git -C src rev-parse --short HEAD)"
 
-      - name: Collect upstream changes
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -eu
-          OLD=$(curl -sfL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/state/last_built_commit" | tr -d '[:space:]' || true)
-          if [ -z "${OLD}" ]; then
-            OLD=$(gh api "repos/${GITHUB_REPOSITORY}/contents/last_built_commit?ref=state" --jq .content 2>/dev/null | base64 -d | tr -d '[:space:]' || true)
-          fi
-          NEW="${UPSTREAM_SHA}"
-          {
-            echo "型号: SG350H"
-            echo "上游: ${{ env.SRC_REPO }}@${{ env.SRC_BRANCH }} ${NEW:0:7}"
-          } > /tmp/bark_body.txt
-          if [ -n "${OLD}" ] && [ "${OLD}" != "${NEW}" ]; then
-            gh api "repos/fxfall/ZWRT/compare/${OLD}...${NEW}" \
-              --jq '.commits[] | "- " + .sha[0:7] + " " + (.commit.message | split("\n")[0])' > /tmp/all_changes.txt || true
-            TOTAL=$(wc -l < /tmp/all_changes.txt | tr -d ' ')
-            echo "更新 ${TOTAL} 个提交:" >> /tmp/bark_body.txt
-            head -10 /tmp/all_changes.txt >> /tmp/bark_body.txt
-            if [ "${TOTAL}" -gt 10 ]; then echo "- …另有 $((TOTAL-10)) 条" >> /tmp/bark_body.txt; fi
-          else
-            echo "上游无新提交" >> /tmp/bark_body.txt
-          fi
-          cat /tmp/bark_body.txt
-
       - name: Free disk space
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL \
@@ -191,54 +165,4 @@ jobs:
           files: out/*
           draft: false
           prerelease: false
-
-      - name: Notify Bark
-        if: always()
-        env:
-          BARK_API: ${{ secrets.BARK_API }}
-          BARK_TOKEN: ${{ secrets.BARK_TOKEN }}
-          JOB_STATUS: ${{ job.status }}
-          MODEL_LABEL: "SG350H"
-          SUCCESS_WORD: "新固件已编译"
-
-        run: |
-          set -eu
-          if [ -z "${BARK_API:-}" ] || [ -z "${BARK_TOKEN:-}" ]; then
-            echo "Bark secrets not configured, skip"
-            exit 0
-          fi
-          case "${JOB_STATUS}" in
-            success) ICON="✅"; TEXT="成功" ;;
-            failure) ICON="❌"; TEXT="失败" ;;
-            cancelled) ICON="⚪"; TEXT="已取消" ;;
-            *) ICON="⚠️"; TEXT="结束" ;;
-          esac
-          if [ "${JOB_STATUS}" = "success" ]; then
-            TITLE="${ICON} ${MODEL_LABEL} ${SUCCESS_WORD}"
-          else
-            TITLE="${ICON} ${MODEL_LABEL} 编译${TEXT}"
-          fi
-          MSG=$(cat /tmp/bark_body.txt)
-          jq -n --arg t "${BARK_TOKEN}" --arg title "${TITLE}" --arg msg "${MSG}" \
-            '{token:$t,title:$title,msg:$msg,url:"",issecure:0,sender:"GitHub Actions"}' \
-            | curl -sS -m 20 -X POST "${BARK_API}" -H 'Content-Type: application/json' --data @-
-          echo
-
-      - name: Save built upstream commit
-        if: success()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -eu
-          SHA="${UPSTREAM_SHA}"
-          CONTENT=$(printf '%s' "$SHA" | base64 -w0)
-          FILE_SHA=$(gh api "repos/${GITHUB_REPOSITORY}/contents/last_built_commit?ref=state" --jq .sha 2>/dev/null || true)
-          if [ -n "${FILE_SHA}" ]; then
-            gh api -X PUT "repos/${GITHUB_REPOSITORY}/contents/last_built_commit" \
-              -f message="state: ${SHA:0:7}" -f content="${CONTENT}" -f branch="state" -f sha="${FILE_SHA}" >/dev/null
-          else
-            gh api -X PUT "repos/${GITHUB_REPOSITORY}/contents/last_built_commit" \
-              -f message="state: ${SHA:0:7}" -f content="${CONTENT}" -f branch="state" >/dev/null
-          fi
-          echo "saved ${SHA:0:7} to state branch"
 
